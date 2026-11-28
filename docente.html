@@ -30745,24 +30745,67 @@ function seleccionarAreaLecturaNombres(archivoEjemplo, cantidad) {
     });
 }
 
+const PDF_ACTIVIDAD_VERSION = "3.11.174";
+const PDF_ACTIVIDAD_CACHE = "pdfjs-actividad-3.11.174-v1";
+const PDF_ACTIVIDAD_JS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+const PDF_ACTIVIDAD_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+async function obtenerRecursoPDFActividad(url) {
+    if (!("caches" in window)) throw new Error("Este navegador no permite guardar la biblioteca PDF para usarla sin Internet.");
+    const cache = await caches.open(PDF_ACTIVIDAD_CACHE);
+    let respuesta = await cache.match(url);
+    if (respuesta) return respuesta;
+    if (!navigator.onLine) throw new Error("Falta la biblioteca PDF guardada en este dispositivo. Abra el archivo con Internet una vez y espere a que termine la descarga para poder importar PDF sin conexión.");
+    const red = await fetch(url, {cache: "no-store"});
+    if (!red.ok) throw new Error("No se pudo descargar un componente de PDF (" + red.status + ").");
+    await cache.put(url, red.clone());
+    return red;
+}
+
+async function precargarBibliotecaPDFActividad() {
+    try {
+        await Promise.all([
+            obtenerRecursoPDFActividad(PDF_ACTIVIDAD_JS),
+            obtenerRecursoPDFActividad(PDF_ACTIVIDAD_WORKER)
+        ]);
+        console.info("Biblioteca PDF guardada para uso sin Internet.");
+        return true;
+    } catch (error) {
+        console.warn("No se pudo preparar todavía la biblioteca PDF offline:", error);
+        return false;
+    }
+}
+
 async function convertirPDFEnImagenesActividad(archivoPDF, informarProgreso = null) {
-    // PDF.js se carga sólo cuando se selecciona un PDF; cada página se convierte
-    // en JPEG y continúa por el mismo proceso QR/nombre que las fotografías.
+    // La biblioteca y su worker se obtienen de Cache Storage; así la conversión
+    // puede realizarse sin Internet después de la primera precarga.
     if (!window.pdfjsLib) {
         if (!window.__cargandoPdfJsActividad) {
-            window.__cargandoPdfJsActividad = new Promise((resolve, reject) => {
-                const script = document.createElement("script");
-                script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-                script.onload = resolve;
-                script.onerror = () => reject(new Error("No se pudo cargar el conversor de PDF. Verifique su conexión a Internet e inténtelo nuevamente."));
-                document.head.appendChild(script);
-            });
+            window.__cargandoPdfJsActividad = (async () => {
+                const respuesta = await obtenerRecursoPDFActividad(PDF_ACTIVIDAD_JS);
+                const blob = await respuesta.blob();
+                const urlBiblioteca = URL.createObjectURL(blob);
+                try {
+                    await new Promise((resolve, reject) => {
+                        const script = document.createElement("script");
+                        script.src = urlBiblioteca;
+                        script.onload = resolve;
+                        script.onerror = () => reject(new Error("No se pudo cargar la biblioteca PDF guardada en el dispositivo."));
+                        document.head.appendChild(script);
+                    });
+                } finally {
+                    URL.revokeObjectURL(urlBiblioteca);
+                }
+            })();
         }
         await window.__cargandoPdfJsActividad;
     }
     if (!window.pdfjsLib) throw new Error("El conversor de PDF no está disponible.");
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const respuestaWorker = await obtenerRecursoPDFActividad(PDF_ACTIVIDAD_WORKER);
+    const blobWorker = await respuestaWorker.blob();
+    if (window.__urlWorkerPdfActividad) URL.revokeObjectURL(window.__urlWorkerPdfActividad);
+    window.__urlWorkerPdfActividad = URL.createObjectURL(blobWorker);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = window.__urlWorkerPdfActividad;
     const datos = await archivoPDF.arrayBuffer();
     const documento = await window.pdfjsLib.getDocument({data: datos}).promise;
     const imagenes = [];
@@ -30784,6 +30827,15 @@ async function convertirPDFEnImagenesActividad(archivoPDF, informarProgreso = nu
         canvas.width = 0; canvas.height = 0;
     }
     return imagenes;
+}
+
+// Precarga en segundo plano mientras hay conexión; no bloquea la apertura del panel.
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+        if (navigator.onLine) precargarBibliotecaPDFActividad();
+    }, {once: true});
+} else if (navigator.onLine) {
+    setTimeout(() => precargarBibliotecaPDFActividad(), 0);
 }
 
 function seleccionarEstudianteManualFotoActividad(file, alumnosCurso, estudiantesConFoto = new Set()) {
