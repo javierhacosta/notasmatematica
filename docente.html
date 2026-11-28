@@ -7938,7 +7938,78 @@ function cargarScriptDiferido(url, globalName) {
  return _scriptsDiferidos[url];
 }
 function cargarJSQR(){return cargarScriptDiferido("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js","jsQR");}
-function cargarXLSX(){return cargarScriptDiferido("https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js","XLSX");}
+
+// XLSX se guarda en Cache Storage para que exportar e importar Excel
+// también funcionen sin Internet después de una primera carga online.
+const XLSX_ACTIVIDAD_URL = "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js";
+const XLSX_ACTIVIDAD_CACHE = "xlsx-js-style-1.2.0-offline-v1";
+
+async function cargarXLSX() {
+    if (window.XLSX) return window.XLSX;
+
+    if (!("caches" in window)) {
+        if (!navigator.onLine) {
+            throw new Error("La biblioteca de Excel no está guardada en este dispositivo. Abra la aplicación con Internet y vuelva a intentar.");
+        }
+        await cargarScriptDiferido(XLSX_ACTIVIDAD_URL, "XLSX");
+        return window.XLSX;
+    }
+
+    const cache = await caches.open(XLSX_ACTIVIDAD_CACHE);
+    let respuesta = await cache.match(XLSX_ACTIVIDAD_URL);
+
+    if (!respuesta) {
+        if (!navigator.onLine) {
+            throw new Error("Falta la biblioteca de Excel guardada en este dispositivo. Abra la aplicación con Internet una vez y espere a que termine la descarga.");
+        }
+        const red = await fetch(XLSX_ACTIVIDAD_URL, {cache: "no-store"});
+        if (!red.ok) throw new Error("No se pudo descargar la biblioteca de Excel (" + red.status + ").");
+        await cache.put(XLSX_ACTIVIDAD_URL, red.clone());
+        respuesta = red;
+    }
+
+    const blob = await respuesta.blob();
+    const urlLocal = URL.createObjectURL(blob);
+    try {
+        await new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = urlLocal;
+            script.onload = resolve;
+            script.onerror = () => reject(new Error("No se pudo cargar la biblioteca de Excel guardada en el dispositivo."));
+            document.head.appendChild(script);
+        });
+    } finally {
+        URL.revokeObjectURL(urlLocal);
+    }
+
+    if (!window.XLSX) throw new Error("La biblioteca de Excel se cargó, pero no quedó disponible.");
+    return window.XLSX;
+}
+
+async function precargarBibliotecaXLSXOffline() {
+    try {
+        if (!navigator.onLine || !("caches" in window)) return false;
+        const cache = await caches.open(XLSX_ACTIVIDAD_CACHE);
+        if (await cache.match(XLSX_ACTIVIDAD_URL)) return true;
+        const respuesta = await fetch(XLSX_ACTIVIDAD_URL, {cache: "no-store"});
+        if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
+        await cache.put(XLSX_ACTIVIDAD_URL, respuesta);
+        console.info("Biblioteca Excel guardada para uso sin Internet.");
+        return true;
+    } catch (error) {
+        console.warn("No se pudo preparar todavía la biblioteca Excel offline:", error);
+        return false;
+    }
+}
+
+// Precarga en segundo plano cuando hay Internet; no retrasa la apertura.
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+        if (navigator.onLine) setTimeout(precargarBibliotecaXLSXOffline, 0);
+    }, {once: true});
+} else if (navigator.onLine) {
+    setTimeout(precargarBibliotecaXLSXOffline, 0);
+}
 </script>
 
 
@@ -20640,7 +20711,7 @@ async function exportarExcel() {
                 await cargarXLSX();
             } catch (errorXLSX) {
                 console.error("Error al cargar XLSX:", errorXLSX);
-                alert("No se pudo cargar la herramienta de Excel. Verifica tu conexión a Internet e inténtalo nuevamente.");
+                alert("No se pudo cargar la herramienta de Excel. " + (errorXLSX?.message || "Verifica que se haya guardado previamente en este dispositivo."));
                 return;
             }
         }
