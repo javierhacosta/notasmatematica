@@ -8121,34 +8121,19 @@ async function offDownloadFolder(path='',progreso=null){
  }
  return count;
 }
-async function offObtenerInventarioRemoto(path='',inventario=[],progreso=null){
+async function offObtenerInventarioRemoto(path='',inventario=[]){
  const entries=await offListAllFiles(OFF_BUCKET,path);
  for(const entry of entries){
   if(!entry?.name||entry.name==='.'||entry.name==='..')continue;
   const child=path?path+'/'+entry.name:entry.name;
   const isFolder=entry.id==null&&!entry.metadata;
-  if(isFolder)await offObtenerInventarioRemoto(child,inventario,progreso);
-  else{
-   inventario.push({path:child,entry,updated:entry.updated_at||entry.created_at||null,size:entry.metadata?.size??null});
-   if(progreso){
-    progreso.done++;
-    offProgress('Revisando fotografías y archivos',0,1,
-     progreso.done+' de '+progreso.total+' archivos revisados',progreso.done,progreso.total,
-     'Revisando: '+child);
-   }
-  }
+  if(isFolder)await offObtenerInventarioRemoto(child,inventario);
+  else inventario.push({path:child,entry,updated:entry.updated_at||entry.created_at||null,size:entry.metadata?.size??null});
  }
  return inventario;
 }
 async function offActualizarArchivosIncremental(){
- offProgress('Preparando revisión de archivos',0,1,'Contando los archivos almacenados en Supabase…',0,1,'Buscando carpetas y archivos');
- const totalRemoto=await offContarArchivosFolder('');
- offProgress('Revisando fotografías y archivos',0,1,
-  'Se encontraron '+totalRemoto+' archivos. Comparando con la copia del celular…',0,totalRemoto,
-  'Iniciando revisión del inventario remoto');
- const progresoRevision={done:0,total:Math.max(1,totalRemoto)};
- const remotos=await offObtenerInventarioRemoto('',[],progresoRevision);
- if(totalRemoto===0)offProgress('Revisando fotografías y archivos',1,1,'No hay archivos en Supabase.',1,1,'Revisión completada');
+ const remotos=await offObtenerInventarioRemoto('');
  const locales=await offFileAll();
  const localPorRuta=new Map(locales.map(f=>[f.path,f]));
  const remotoPorRuta=new Map(remotos.map(f=>[f.path,f]));
