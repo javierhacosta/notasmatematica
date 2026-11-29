@@ -8085,9 +8085,44 @@ async function offFileGet(path){return await offReq('files','get',path)}
 async function offFileAll(){return await offReq('files','getAll')||[]}
 async function offFileDelete(path){await offReq('files','delete',path)}
 function offSetStatus(msg,error=false){const el=document.getElementById('estadoModoConexion');if(el){el.textContent=msg;el.style.color=error?'#b71c1c':'#365';}const av=document.getElementById('avisoLimitacionesOffline');if(av&&error)av.style.background='#ffebee';}
-function offProgress(title,done,total,detail){let m=document.getElementById('offProgressModal');if(!m){m=document.createElement('div');m.id='offProgressModal';m.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:18px';m.innerHTML='<style>@keyframes offBarraEnMovimiento{0%{left:-35%}100%{left:100%}}</style><div style="background:#fff;border-radius:14px;padding:20px;width:min(440px,100%);font-family:Arial;color:#222"><b id="offProgressTitle"></b><div style="height:12px;background:#e5e7eb;border-radius:20px;margin:16px 0 8px;overflow:hidden"><div id="offProgressBar" style="height:100%;width:0;background:#16803c;transition:width .2s"></div></div><div style="height:3px;background:#e5e7eb;border-radius:3px;overflow:hidden;margin:0 0 9px;position:relative"><div style="position:absolute;top:0;left:-35%;width:35%;height:100%;background:#1565c0;border-radius:3px;animation:offBarraEnMovimiento 1s ease-in-out infinite"></div></div><div style="display:flex;justify-content:space-between;gap:10px"><strong id="offProgressPct">0%</strong><small id="offProgressDetail" style="text-align:right"></small></div><small style="display:block;margin-top:12px;color:#666">Mantén abierta esta página hasta que termine.</small></div>';document.body.appendChild(m)}const pct=total?Math.min(100,Math.round(done/total*100)):0;document.getElementById('offProgressTitle').textContent=title;document.getElementById('offProgressBar').style.width=pct+'%';document.getElementById('offProgressPct').textContent=pct+'%';document.getElementById('offProgressDetail').textContent=detail||'';}
+let offOperacionResumen=null;
+let offCronometroInterval=null;
+function offFormatoTiempo(ms){
+ const total=Math.max(0,Math.floor(ms/1000)),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),s=total%60;
+ return (h?h+' h ':'')+(m?m+' min ':'')+s+' s';
+}
+function offIniciarResumen(tipo){
+ if(offCronometroInterval)clearInterval(offCronometroInterval);
+ offOperacionResumen={tipo,inicio:Date.now(),tablas:{},archivosDescargados:0,archivosEliminados:0,cambiosSincronizados:0};
+ offCronometroInterval=setInterval(()=>{
+  const el=document.getElementById('offProgressTimer');
+  if(el&&offOperacionResumen)el.textContent='Tiempo transcurrido: '+offFormatoTiempo(Date.now()-offOperacionResumen.inicio);
+ },1000);
+}
+function offRegistrarTabla(nombre,cantidad,operacion='actualizados'){
+ if(!offOperacionResumen)return;
+ if(!offOperacionResumen.tablas[nombre])offOperacionResumen.tablas[nombre]={actualizados:0,insertados:0,eliminados:0,cambios:0};
+ const x=offOperacionResumen.tablas[nombre];x[operacion]=(x[operacion]||0)+cantidad;x.cambios+=cantidad;
+}
+function offFinalizarResumen(){
+ if(!offOperacionResumen)return;
+ const r=offOperacionResumen,tiempo=offFormatoTiempo(Date.now()-r.inicio);
+ if(offCronometroInterval)clearInterval(offCronometroInterval);offCronometroInterval=null;
+ const lineas=['Proceso: '+r.tipo,'Tiempo total: '+tiempo,'','Detalle de datos:'];
+ const nombres=Object.keys(r.tablas);
+ if(nombres.length){for(const n of nombres){const x=r.tablas[n];lineas.push('• '+n+': '+x.cambios+' registros'+(x.insertados||x.eliminados?' (insertados: '+x.insertados+', eliminados: '+x.eliminados+')':''));}}
+ else lineas.push('• No se registraron cambios en tablas.');
+ lineas.push('','Resumen:','• Actividades: '+(r.tablas.actividades?.cambios||0)+' registros',
+  '• Asistencia: '+(r.tablas.asistencia?.cambios||0)+' registros',
+  '• Archivos/fotografías descargados: '+r.archivosDescargados,
+  '• Archivos eliminados de la copia: '+r.archivosEliminados,
+  '• Cambios sincronizados: '+r.cambiosSincronizados);
+ alert('RESUMEN DEL PROCESO\n\n'+lineas.join('\n'));offOperacionResumen=null;
+}
+function offDetenerCronometro(){if(offCronometroInterval)clearInterval(offCronometroInterval);offCronometroInterval=null;offOperacionResumen=null;}
+function offProgress(title,done,total,detail){let m=document.getElementById('offProgressModal');if(!m){m=document.createElement('div');m.id='offProgressModal';m.style.cssText='position:fixed;inset:0;z-index:200000;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:18px';m.innerHTML='<style>@keyframes offBarraEnMovimiento{0%{left:-35%}100%{left:100%}}</style><div style="background:#fff;border-radius:14px;padding:20px;width:min(440px,100%);font-family:Arial;color:#222"><b id="offProgressTitle"></b><div id="offProgressTimer" style="font-size:13px;font-weight:700;color:#1565c0;margin-top:9px">Tiempo transcurrido: 0 s</div><div style="height:12px;background:#e5e7eb;border-radius:20px;margin:10px 0 8px;overflow:hidden"><div id="offProgressBar" style="height:100%;width:0;background:#16803c;transition:width .2s"></div></div><div style="height:3px;background:#e5e7eb;border-radius:3px;overflow:hidden;margin:0 0 9px;position:relative"><div style="position:absolute;top:0;left:-35%;width:35%;height:100%;background:#1565c0;border-radius:3px;animation:offBarraEnMovimiento 1s ease-in-out infinite"></div></div><div style="display:flex;justify-content:space-between;gap:10px"><strong id="offProgressPct">0%</strong><small id="offProgressDetail" style="text-align:right"></small></div><small style="display:block;margin-top:12px;color:#666">Mantén abierta esta página hasta que termine.</small></div>';document.body.appendChild(m)}const pct=total?Math.min(100,Math.round(done/total*100)):0;document.getElementById('offProgressTitle').textContent=title;document.getElementById('offProgressBar').style.width=pct+'%';document.getElementById('offProgressPct').textContent=pct+'%';document.getElementById('offProgressDetail').textContent=detail||'';}
 function offProgressClose(){document.getElementById('offProgressModal')?.remove()}
-async function offDownloadTable(name){let rows=[],start=0,step=700;while(true){const r=await supabaseClientBase.from(name).select('*').range(start,start+step-1);if(r.error)throw new Error(name+': '+r.error.message);rows.push(...(r.data||[]));if((r.data||[]).length<step)break;start+=step;}await offPutTable(name,rows);return rows.length}
+async function offDownloadTable(name){let rows=[],start=0,step=700;while(true){const r=await supabaseClientBase.from(name).select('*').range(start,start+step-1);if(r.error)throw new Error(name+': '+r.error.message);rows.push(...(r.data||[]));if((r.data||[]).length<step)break;start+=step;}await offPutTable(name,rows);offRegistrarTabla(name,rows.length,'actualizados');return rows.length}
 async function offListAllFiles(bucket,path=''){let all=[],offset=0,limit=1000;while(true){const r=await supabaseClientBase.storage.from(bucket).list(path,{limit,offset,sortBy:{column:'name',order:'asc'}});if(r.error)throw new Error('Storage '+(path||'/')+': '+r.error.message);const block=r.data||[];all.push(...block);if(block.length<limit)break;offset+=limit;}return all}
 async function offContarArchivosFolder(path=''){
  const entries=await offListAllFiles(OFF_BUCKET,path);
@@ -8160,7 +8195,7 @@ async function offActualizarArchivosIncremental(){
  for(const f of eliminar)await offFileDelete(f.path);
  if(!descargar.length)offProgress('Fotografías y archivos actualizados',1,1,
   'No hay archivos nuevos ni modificados. '+eliminar.length+' archivos eliminados de la copia local.');
- return {descargados:descargar.length,eliminados:eliminar.length,total:remotos.length};
+ if(offOperacionResumen){offOperacionResumen.archivosDescargados+=descargar.length;offOperacionResumen.archivosEliminados+=eliminar.length;}return {descargados:descargar.length,eliminados:eliminar.length,total:remotos.length};
 }
 async function prepararCopiaOfflineCompleta(){
  if(!navigator.onLine)throw new Error('Necesitas Internet para descargar por primera vez todos los cursos, fotografías y archivos.');
@@ -8288,6 +8323,15 @@ async function offSyncQueue(){
       q=offRemoteFilters(q.delete(),item.filters);r=await q;
       if(r.error)throw r.error;
      }
+    }
+    if(offOperacionResumen){
+     if(item.kind==='table'){
+      const cantidad=Array.isArray(item.value)?item.value.length:(item.value?1:0);
+      const op=item.op==='delete'?'eliminados':(item.op==='insert'?'insertados':'actualizados');
+      offRegistrarTabla(item.tabla,cantidad,op);
+     }else if(item.kind==='storage'&&item.op==='remove')offOperacionResumen.archivosEliminados++;
+     else if(item.kind==='storage'&&item.op==='upload')offOperacionResumen.archivosDescargados++;
+     offOperacionResumen.cambiosSincronizados++;
     }
     await offDeleteQueue(item.qid);
     ok++;
@@ -8763,6 +8807,8 @@ async function cambiarModoConexion() {
         const confirmar=confirm("¿Deseas activar el modo offline? Se descargarán o actualizarán los datos y archivos para utilizarlos sin Internet.");
         if(!confirmar)return;
     }
+    const tipoProceso=modoConexionDocente==="online"?"Activación/actualización del modo offline":"Sincronización al modo online";
+    offIniciarResumen(tipoProceso);
     const boton=document.getElementById("botonCambiarModoConexion");
     if(boton)boton.disabled=true;
     try {
@@ -8774,6 +8820,7 @@ async function cambiarModoConexion() {
           const estimate=await navigator.storage?.estimate?.();
           if(estimate?.quota&&estimate?.usage!=null){const libre=estimate.quota-estimate.usage;offProgress("Preparando modo offline",0,1,"Espacio disponible aproximado: "+(libre/1024/1024/1024).toFixed(2)+" GB. Descargando datos...")}
           const r=await prepararCopiaOfflineCompleta();
+          if(offOperacionResumen)offOperacionResumen.archivosDescargados+=r.archivos||0;
           offProgress("Copia completa",1,1,r.tablas+" registros de tablas y "+r.archivos+" archivos guardados en el celular.");
           await new Promise(resolve=>setTimeout(resolve,900));
         } else if(navigator.onLine) {
@@ -8810,7 +8857,8 @@ async function cambiarModoConexion() {
       }
       actualizarInterfazModoConexion();
       if(modoConexionDocente==="offline")document.getElementById("avisoLimitacionesOffline")?.style.setProperty("display","block");
-    } catch(e) { offProgressClose(); alert("No se pudo cambiar el modo de conexión.\n\n"+(e?.message||e)); actualizarInterfazModoConexion(); }
+      offProgressClose();offFinalizarResumen();
+    } catch(e) { offProgressClose(); offDetenerCronometro(); alert("No se pudo cambiar el modo de conexión.\n\n"+(e?.message||e)); actualizarInterfazModoConexion(); }
     finally {offProgressClose();if(boton)boton.disabled=false;}
 }
 
