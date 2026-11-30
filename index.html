@@ -1965,9 +1965,9 @@ function aplicarVistaDosFilas() {
 }
 
 /* =================================================
-   CIERRE DE NOTAS: 30/11/2026 A LAS 13:00 (BOLIVIA)
+   CIERRE DE NOTAS: 04/12/2026 A LAS 12:20 (BOLIVIA)
 ================================================= */
-const FECHA_CIERRE_NOTAS = new Date("2026-11-30T13:00:00-04:00").getTime();
+const FECHA_CIERRE_NOTAS = new Date("2026-12-04T12:20:00-04:00").getTime();
 let temporizadorCierreNotas = null;
 
 function notasYaCerradas() {
@@ -1978,9 +1978,8 @@ function htmlAvisoCierreNotas() {
     if (notasYaCerradas()) return "";
     return `
         <div class="aviso-cierre-notas">
-            <strong>📘 Revisión de calificaciones.</strong>
-            Te invitamos a revisar con atención tus calificaciones.
-            <span class="titulo-contador-cierre">Nota oficial en:</span>
+            <span class="titulo-contador-cierre">Notas visibles hasta</span>
+            <div style="font-weight:700;margin-top:3px;">Viernes 4 de diciembre · 12:20 h</div>
             <span class="contador-cierre-notas" data-contador-cierre aria-live="polite">Calculando tiempo...</span>
         </div>`;
 }
@@ -2018,6 +2017,31 @@ function iniciarContadorCierreNotas() {
     temporizadorCierreNotas = setInterval(actualizarContadorCierreNotas, 1000);
 }
 
+function mensajeVacacionesPorNota(notaAnual) {
+    const nota = Number(notaAnual);
+    let mensaje;
+
+    if (!Number.isFinite(nota)) {
+        mensaje = "Cada experiencia de este año te deja un aprendizaje. Sigue esforzándote y confiando en tus capacidades.";
+    } else if (nota >= 90) {
+        mensaje = "¡Excelente trabajo! Tu dedicación y constancia dieron grandes resultados. Sigue brillando y proponiéndote nuevos desafíos.";
+    } else if (nota >= 76) {
+        mensaje = "¡Muy buen esfuerzo! Has demostrado compromiso y avances importantes. Continúa aprendiendo y superándote.";
+    } else if (nota > 50) {
+        mensaje = "¡Felicidades por tu esfuerzo! Cada paso cuenta. Aprovecha las vacaciones para descansar y regresar con nuevas energías.";
+    } else {
+        mensaje = "Este resultado no define todo lo que puedes lograr. Descansa, aprende de lo vivido y vuelve con ánimo y confianza: siempre hay nuevas oportunidades para mejorar.";
+    }
+
+    return `
+        <div class="aviso-cierre-notas" style="margin-top:20px;background:#f1f8e9;border-color:#aed581;color:#365b2a;">
+            <strong style="color:#33691e;">🎄 ¡Felices vacaciones!</strong>
+            ${mensaje}
+            <p style="margin:12px 0 0;font-weight:700;">🎅 ¡Feliz Navidad y un próspero Año Nuevo 2027! 🎆</p>
+            <p style="margin:8px 0 0;">Que disfrutes junto a tu familia, descanses y regreses con alegría, salud y muchas ganas de aprender.</p>
+        </div>`;
+}
+
 /* =================================================
    MOSTRAR RESULTADO
 ================================================= */
@@ -2038,6 +2062,16 @@ async function mostrarResultado(alumno) {
      * y, si corresponde por curso, el centralizador.
      */
     const estadoAlumno = String(alumno.estado || "").trim().toUpperCase();
+
+    if (notasYaCerradas() && estadoAlumno !== "EFECTIVO") {
+        document.getElementById("resultado").innerHTML = `
+            <div class="nota-box">
+                <div class="nombre">${escapeHTML(alumno.nombre)}</div>
+                <div class="curso">Curso: ${escapeHTML(alumno.curso || "")}</div>
+                ${mensajeVacacionesPorNota(null)}
+            </div>`;
+        return;
+    }
 
     if (estadoAlumno !== "EFECTIVO") {
 
@@ -2130,6 +2164,16 @@ async function mostrarResultado(alumno) {
 
     }
 
+    if (notasYaCerradas()) {
+        document.getElementById("resultado").innerHTML = `
+            <div class="nota-box">
+                <div class="nombre">${escapeHTML(alumno.nombre)}</div>
+                <div class="curso">Curso: ${escapeHTML(alumno.curso || "")}</div>
+                ${mensajeVacacionesPorNota(final)}
+            </div>`;
+        return;
+    }
+
 
     document.getElementById(
         "resultado"
@@ -2156,18 +2200,12 @@ async function mostrarResultado(alumno) {
             </div>
 
 
-            ${!notasYaCerradas() ? `
-                <div class="aviso-provisional">
-                    <strong>📌 RESULTADOS PROVISIONALES</strong>
-                    Las calificaciones pueden modificarse con las próximas actividades y evaluaciones.
-                </div>
-                ${htmlAvisoCierreNotas()}
-            ` : ""}
+            ${!notasYaCerradas() ? htmlAvisoCierreNotas() : ""}
 
 
             <div class="titulo-3t">
 
-                ${notasYaCerradas() ? "Nota oficial del 3er Trimestre" : "Nota del 3er Trimestre"}
+                "Nota oficial del 3er Trimestre"
 
             </div>
 
@@ -2275,7 +2313,7 @@ async function mostrarResultado(alumno) {
 
                 <div class="final-titulo">
 
-                    ${notasYaCerradas() ? "NOTA FINAL" : "NOTA FINAL PROVISIONAL"}
+                    "NOTA FINAL OFICIAL"
 
                 </div>
 
@@ -3196,7 +3234,7 @@ async function mostrarDetalles() {
 
                     <div class="resultado-3t-titulo">
 
-                        ⭐ ${notasYaCerradas() ? "Nota oficial del 3er trimestre" : "Nota del 3er trimestre provisional"}
+                        ⭐ "Nota oficial del 3er trimestre"
 
                     </div>
 
@@ -3214,14 +3252,7 @@ async function mostrarDetalles() {
                     </div>
 
 
-                    ${!notasYaCerradas() ? `
-                        <div style="color:#666;font-size:13px;line-height:1.5;">
-                            Resultado provisional.
-                            <br>
-                            Las calificaciones pueden modificarse con las próximas actividades y evaluaciones.
-                        </div>
-                        ${htmlAvisoCierreNotas()}
-                    ` : ""}
+                    ${!notasYaCerradas() ? htmlAvisoCierreNotas() : ""}
 
                 </div>
 
