@@ -7872,10 +7872,6 @@ Cancelar
     </div>
 </div>
 
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
-<link rel="preconnect" href="https://tecphbbkkmlgahjddcep.supabase.co" crossorigin>
-<link rel="dns-prefetch" href="https://tecphbbkkmlgahjddcep.supabase.co">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <!-- =====================================================
@@ -8850,6 +8846,8 @@ async function cambiarModoConexion() {
         if(!navigator.onLine)throw new Error("No puedes cambiar a modo online sin Internet. Los cambios locales se conservarán.");
         modoConexionDocente="online";
         localStorage.setItem(CLAVE_MODO_CONEXION_DOCENTE,"online");
+        // Reactivar la renovación automática de sesión únicamente al volver a online.
+        try { supabaseClient.auth.startAutoRefresh?.(); } catch (_) {}
         await offSyncQueue();
         const pendientes=await offQueueAll();
         if(pendientes.length){modoConexionDocente="offline";localStorage.setItem(CLAVE_MODO_CONEXION_DOCENTE,"offline");throw new Error("No se pudieron sincronizar todos los cambios. Se mantiene el modo offline para protegerlos. Pendientes: "+pendientes.length+". Detalle: "+(offLastError||"revisa la conexión y los permisos"));}
@@ -8876,7 +8874,11 @@ async function comprobarSesion() {
     }
     actualizarInterfazModoConexion();
     let user = null;
-    if (navigator.onLine) {
+    if (modoConexionDocente === "offline") {
+        // Evitar getUser y la renovación de sesión por Internet mientras offline esté activo.
+        try { supabaseClient.auth.stopAutoRefresh?.(); } catch (_) {}
+    }
+    if (modoConexionDocente !== "offline" && navigator.onLine) {
         const { data, error } = await supabaseClient.auth.getUser();
         if (!error) user = data?.user || null;
         else {
@@ -24579,7 +24581,8 @@ async function intentarGuardarRegistroQRActividad(registro) {
 
 async function procesarColaQRActividades() {
     if (procesandoColaQRActividades) return;
-    if (!navigator.onLine) return;
+    // En modo offline no intentar enviar la cola QR aunque el teléfono tenga Internet.
+    if (modoConexionDocente === "offline" || !navigator.onLine) return;
 
     const colaInicial = cargarColaQRActividades();
     if (colaInicial.length === 0) {
