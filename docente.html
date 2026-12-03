@@ -20816,113 +20816,71 @@ async function exportarExcel() {
         };
 
 
-        const todasActividades =
-            await obtenerTodosLosRegistrosExcel(() =>
-                supabaseClient
-                    .from("actividades")
-                    .select(
-                        "id,curso,trimestre,categoria,nombre,fecha,hora_inicio,hora_fin,orden,puntaje_maximo"
-                    )
-                    .eq("trimestre", 3)
-                    .order("orden")
+        /*
+         * La exportación obtiene la misma fuente de datos en ambos modos:
+         * - Online: consulta Supabase por páginas completas.
+         * - Offline: lee las tablas completas de IndexedDB, incluyendo los
+         *   cambios locales todavía pendientes de sincronización.
+         * Se evita filtrar por listas largas de IDs en la consulta remota,
+         * porque puede dejar registros fuera o superar límites de URL.
+         */
+        const obtenerTablaCompletaExcel = async (tabla, columnas) => {
+            if (modoConexionDocente === "offline") {
+                const filasLocales = await offGetTable(tabla);
+                return (filasLocales || []).map(fila => {
+                    if (!columnas || columnas === "*") return { ...fila };
+                    const salida = {};
+                    columnas.split(",").map(x => x.trim()).filter(Boolean).forEach(col => {
+                        salida[col] = fila[col];
+                    });
+                    return salida;
+                });
+            }
+
+            return await obtenerTodosLosRegistrosExcel(() =>
+                supabaseClientBase.from(tabla).select(columnas || "*")
             );
+        };
 
+        const todasActividades = (await obtenerTablaCompletaExcel(
+            "actividades",
+            "id,curso,trimestre,categoria,nombre,fecha,hora_inicio,hora_fin,orden,puntaje_maximo"
+        ))
+            .filter(a => String(a.trimestre ?? "").trim() === "3")
+            .sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0));
 
-        const idsActividades =
-        (todasActividades || [])
-        .map(
-            a => a.id
-        );
+        const idsActividades = new Set((todasActividades || []).map(a => String(a.id)));
 
-
-        let todasCalificaciones = [];
-
-
-        if (
-            idsActividades.length > 0
-        ) {
-
-            todasCalificaciones =
-                await obtenerTodosLosRegistrosExcel(() =>
-                    supabaseClient
-                        .from("calificaciones")
-                        .select(
-                            "actividad_id,estudiante_id,nota,observacion,fecha_entrega"
-                        )
-                        .in("actividad_id", idsActividades)
-                );
-
-        }
-
+        const todasCalificaciones = (await obtenerTablaCompletaExcel(
+            "calificaciones",
+            "actividad_id,estudiante_id,nota,observacion,fecha_entrega"
+        )).filter(cal => idsActividades.has(String(cal.actividad_id)));
 
         const mapaCalificaciones = {};
-
-
-        todasCalificaciones.forEach(
-        cal => {
-
-            const clave =
-            cal.estudiante_id +
-            "_" +
-            cal.actividad_id;
-
-
-            mapaCalificaciones[
-                clave
-            ] = {
-
-                nota:
-                cal.nota,
-
-                observacion:
-                cal.observacion || "",
-
-                fecha_entrega:
-                cal.fecha_entrega || ""
+        todasCalificaciones.forEach(cal => {
+            const clave = String(cal.estudiante_id) + "_" + String(cal.actividad_id);
+            mapaCalificaciones[clave] = {
+                nota: cal.nota,
+                observacion: cal.observacion || "",
+                fecha_entrega: cal.fecha_entrega || ""
             };
-
         });
 
+        // Cargar todas las asistencias sin depender de una lista de IDs,
+        // que podía excluir filas cuando los tipos de ID no coincidían.
+        const todaAsistencia = await obtenerTablaCompletaExcel(
+            "asistencia",
+            "estudiante_id,fecha,estado,hora,observacion"
+        );
 
-        const idsEstudiantes =
-        estudiantes
-        .map(e => e.id)
-        .filter(Boolean);
+        // Las fechas se normalizan a YYYY-MM-DD para evitar diferencias
+        // entre valores date e ISO con hora al construir las columnas.
+        const claveFechaExcel = valor => String(valor ?? "").trim().slice(0, 10);
 
-
-        let todaAsistencia = [];
-
-
-        if (
-            idsEstudiantes.length > 0
-        ) {
-
-            todaAsistencia =
-                await obtenerTodosLosRegistrosExcel(() =>
-                    supabaseClient
-                        .from("asistencia")
-                        .select(
-                            "estudiante_id,fecha,estado,hora,observacion"
-                        )
-                        .in("estudiante_id", idsEstudiantes)
-                        .order("fecha")
-                );
-
-        }
-
-
-        // Fechas especiales de asistencia: "No se pasó clases" y "Clase informal".
-        // Se consultan aparte porque no generan registros en la tabla asistencia.
-        let todosTiposDiaAsistencia = [];
-
-        todosTiposDiaAsistencia =
-            await obtenerTodosLosRegistrosExcel(() =>
-                supabaseClient
-                    .from("asistencia_tipos_dia")
-                    .select("curso,fecha,tipo")
-                    .order("fecha")
-            );
-
+        const todosTiposDiaAsistencia = await obtenerTablaCompletaExcel(
+            "asistencia_tipos_dia",
+            "curso,fecha,tipo"
+        );
 
         const codigoAsistencia = {
 
@@ -20941,9 +20899,9 @@ async function exportarExcel() {
         registro => {
 
             const clave =
-            registro.estudiante_id +
+            String(registro.estudiante_id) +
             "_" +
-            registro.fecha;
+            claveFechaExcel(registro.fecha);
 
 
             mapaAsistencia[
@@ -21005,37 +20963,30 @@ async function exportarExcel() {
             );
 
 
+            const idsCursoTexto = new Set([...idsCurso].map(id => String(id)));
             const fechasAsistenciaCurso =
             todaAsistencia
-            .filter(
-                registro =>
-                idsCurso.has(
-                    registro.estudiante_id
-                )
-            )
-            .map(
-                registro =>
-                registro.fecha
-            )
+            .filter(registro => idsCursoTexto.has(String(registro.estudiante_id)))
+            .map(registro => claveFechaExcel(registro.fecha))
             .filter(Boolean);
 
             const tiposDiaCurso =
             todosTiposDiaAsistencia.filter(
                 registro =>
-                registro.curso === curso &&
+                String(registro.curso) === String(curso) &&
                 ["no_clases", "clase_informal"].includes(String(registro.tipo || "")) &&
-                registro.fecha
+                claveFechaExcel(registro.fecha)
             );
 
             const fechasCurso =
             [...new Set([
                 ...fechasAsistenciaCurso,
-                ...tiposDiaCurso.map(registro => registro.fecha)
+                ...tiposDiaCurso.map(registro => claveFechaExcel(registro.fecha))
             ])].sort();
 
             const mapaTiposDiaCurso = {};
             tiposDiaCurso.forEach(registro => {
-                mapaTiposDiaCurso[String(registro.fecha)] = String(registro.tipo || "");
+                mapaTiposDiaCurso[claveFechaExcel(registro.fecha)] = String(registro.tipo || "");
             });
 
 
@@ -21043,8 +20994,7 @@ async function exportarExcel() {
             (todasActividades || [])
             .filter(
                 a =>
-                a.curso ===
-                curso
+                String(a.curso) === String(curso)
             );
 
 
@@ -21210,9 +21160,9 @@ async function exportarExcel() {
                 fecha => {
 
                     const clave =
-                    estudiante.id +
+                    String(estudiante.id) +
                     "_" +
-                    fecha;
+                    claveFechaExcel(fecha);
 
 
                     const codigo =
@@ -21708,7 +21658,7 @@ async function exportarExcel() {
                         todaAsistencia.find(
                             r =>
                                 String(r.estudiante_id) === String(estudiante.id) &&
-                                String(r.fecha) === String(fecha)
+                                claveFechaExcel(r.fecha) === claveFechaExcel(fecha)
                         );
 
                     const codigo =
