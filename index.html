@@ -2087,7 +2087,7 @@ async function mostrarResultado(alumno) {
     if (notasYaCerradas() && cursoActual === "5A") {
         document.getElementById("resultado").innerHTML = `
             <div id="centralizador5A"></div>
-            ${mensajeVacacionesPorNota(null)}
+            <div id="mensajeVacacionesCentralizador"></div>
         `;
         mostrarCentralizador();
         return;
@@ -2554,6 +2554,10 @@ async function mostrarCentralizador() {
                     </p>
                 </div>
             `;
+            const mensajeCentralizador = document.getElementById("mensajeVacacionesCentralizador");
+            if (mensajeCentralizador) {
+                mensajeCentralizador.innerHTML = mensajeVacacionesPorNota(null);
+            }
             return;
         }
 
@@ -2571,6 +2575,31 @@ async function mostrarCentralizador() {
         const materiasCentralizador = cursoCentralizador === "1B"
             ? MATERIAS_CENTRALIZADOR_1B
             : MATERIAS_CENTRALIZADOR_5A;
+
+        // El mensaje de vacaciones de 5to se determina con el promedio
+        // de las notas anuales (columna A) de todas las materias que tengan nota.
+        let sumaNotasAnuales = 0;
+        let cantidadNotasAnuales = 0;
+
+        materiasCentralizador.forEach(([codigo]) => {
+            const notaAnualMateria = obtenerNotaCentralizador(codigo, "A");
+            if (notaAnualMateria !== null && notaAnualMateria !== undefined && notaAnualMateria !== "") {
+                const numero = Number(notaAnualMateria);
+                if (Number.isFinite(numero)) {
+                    sumaNotasAnuales += numero;
+                    cantidadNotasAnuales++;
+                }
+            }
+        });
+
+        const promedioAnualGeneral = cantidadNotasAnuales > 0
+            ? Math.round(sumaNotasAnuales / cantidadNotasAnuales)
+            : null;
+
+        const mensajeCentralizador = document.getElementById("mensajeVacacionesCentralizador");
+        if (mensajeCentralizador) {
+            mensajeCentralizador.innerHTML = mensajeVacacionesPorNota(promedioAnualGeneral);
+        }
 
         materiasCentralizador.forEach(([codigo, nombre]) => {
 
@@ -2634,6 +2663,10 @@ async function mostrarCentralizador() {
                 </p>
             </div>
         `;
+        const mensajeCentralizador = document.getElementById("mensajeVacacionesCentralizador");
+        if (mensajeCentralizador) {
+            mensajeCentralizador.innerHTML = mensajeVacacionesPorNota(null);
+        }
     }
 }
 
