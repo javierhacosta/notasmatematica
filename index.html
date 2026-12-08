@@ -2189,7 +2189,8 @@ async function htmlAccesoDiplomaSexto(alumno) {
 
     const ci = String(alumno?.ci || "").trim();
     const fechaOriginal = String(alumno?.fecha_nacimiento || "").trim();
-    const fechaPartes = fechaOriginal.slice(0, 10).split("-");
+    const fechaISO = fechaOriginal.slice(0, 10);
+    const fechaPartes = fechaISO.split("-");
     const fechaVisible = fechaPartes.length === 3
         ? `${fechaPartes[2]}/${fechaPartes[1]}/${fechaPartes[0]}`
         : fechaOriginal;
@@ -2197,8 +2198,17 @@ async function htmlAccesoDiplomaSexto(alumno) {
     let rude = "No disponible";
     if (ci) {
         try {
-            const urlRude = `${SUPABASE_URL}/rest/v1/listageneral?` +
-                `ci=eq.${encodeURIComponent(ci)}&select=rude&limit=1`;
+            // El CI y el RUDE se consultan directamente en la tabla matematica.
+            const filtros = new URLSearchParams({
+                ci: `eq.${ci}`,
+                select: "rude",
+                limit: "1"
+            });
+            if (/^\d{4}-\d{2}-\d{2}$/.test(fechaISO)) {
+                filtros.set("fecha_nacimiento", `eq.${fechaISO}`);
+            }
+
+            const urlRude = `${SUPABASE_URL}/rest/v1/matematica?${filtros.toString()}`;
             const respuestaRude = await fetch(urlRude, {
                 method: "GET",
                 headers: {
@@ -2208,14 +2218,24 @@ async function htmlAccesoDiplomaSexto(alumno) {
                 },
                 cache: "no-store"
             });
+
             if (respuestaRude.ok) {
                 const filas = await respuestaRude.json();
                 if (Array.isArray(filas) && filas.length) {
                     rude = String(filas[0].rude ?? "").trim() || "No disponible";
+                } else {
+                    console.warn("Consulta RUDE en matematica: no se encontró una fila para el CI y fecha indicados.");
                 }
+            } else {
+                const detalle = await respuestaRude.text();
+                console.error(
+                    "Error al consultar RUDE en la tabla matematica:",
+                    respuestaRude.status,
+                    detalle
+                );
             }
         } catch (error) {
-            console.warn("No se pudo consultar el RUDE en listageneral:", error);
+            console.warn("No se pudo consultar el RUDE en la tabla matematica:", error);
         }
     }
 
