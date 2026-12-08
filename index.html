@@ -1052,6 +1052,124 @@ button:hover {
  .auto-opcion .auto-icono { font-size:22px; }
 }
 
+
+/* Acceso al diploma digital para estudiantes de 6to de Secundaria */
+.boton-diploma-minedu {
+    display:block;
+    width:100%;
+    margin:18px 0 4px;
+    padding:14px 12px;
+    border-radius:10px;
+    background:#00897b;
+    color:#fff;
+    text-align:center;
+    text-decoration:none;
+    font-size:16px;
+    font-weight:bold;
+}
+.boton-diploma-minedu:hover { background:#00695c; }
+.datos-diploma-sexto {
+    display:block !important;
+    width:100% !important;
+    max-width:100% !important;
+    min-width:0 !important;
+    margin-top:20px;
+    padding:16px;
+    border:1px solid #c8e6e1;
+    border-radius:12px;
+    background:#f5fbfa;
+    text-align:left !important;
+    color:#222;
+    font-family:Arial, sans-serif !important;
+    font-size:14px !important;
+    line-height:1.5 !important;
+    letter-spacing:normal !important;
+    writing-mode:horizontal-tb !important;
+    word-break:normal !important;
+    overflow-wrap:break-word !important;
+    white-space:normal !important;
+}
+.datos-diploma-sexto * {
+    box-sizing:border-box;
+    font-family:Arial, sans-serif !important;
+    letter-spacing:normal !important;
+    writing-mode:horizontal-tb !important;
+    text-orientation:mixed !important;
+}
+.datos-diploma-titulo {
+    display:block !important;
+    width:100% !important;
+    margin:0 0 12px !important;
+    color:#00695c !important;
+    font-size:16px !important;
+    line-height:1.4 !important;
+    font-weight:800 !important;
+    text-align:center !important;
+    white-space:normal !important;
+}
+.dato-diploma-fila {
+    display:grid !important;
+    grid-template-columns:minmax(0, 1fr) 38px;
+    align-items:center;
+    width:100% !important;
+    min-width:0 !important;
+    gap:10px;
+    padding:9px 4px;
+    border-bottom:1px solid #dcece9;
+    color:#222 !important;
+    font-size:14px !important;
+    line-height:1.5 !important;
+    word-break:normal !important;
+    overflow-wrap:break-word !important;
+    white-space:normal !important;
+}
+.dato-diploma-fila span {
+    display:block !important;
+    width:auto !important;
+    min-width:0 !important;
+    max-width:100% !important;
+    font-size:14px !important;
+    line-height:1.5 !important;
+    word-break:normal !important;
+    overflow-wrap:break-word !important;
+    white-space:normal !important;
+}
+.dato-diploma-fila strong { font-size:14px !important; font-weight:700 !important; }
+.dato-diploma-fecha { grid-template-columns:minmax(0, 1fr); border-bottom:0; }
+.copiar-dato-diploma {
+    display:inline-flex !important;
+    align-items:center;
+    justify-content:center;
+    width:38px !important;
+    min-width:38px !important;
+    max-width:38px !important;
+    min-height:36px;
+    padding:4px;
+    border:1px solid #b0bec5;
+    border-radius:8px;
+    background:#fff;
+    color:#222;
+    cursor:pointer;
+    font-size:17px !important;
+    line-height:1 !important;
+    white-space:nowrap !important;
+}
+.copiar-dato-diploma:hover { background:#e0f2f1; }
+.boton-diploma-minedu {
+    display:block !important;
+    width:100% !important;
+    max-width:100% !important;
+    font-family:Arial, sans-serif !important;
+    font-size:16px !important;
+    line-height:1.4 !important;
+    letter-spacing:normal !important;
+    white-space:normal !important;
+    word-break:normal !important;
+    overflow-wrap:break-word !important;
+    writing-mode:horizontal-tb !important;
+}
+
+
 .centralizador-cierre {
     width: 100%;
     max-width: none;
@@ -2064,6 +2182,91 @@ function mensajeVacacionesPorNota(notaAnual) {
    MOSTRAR RESULTADO
 ================================================= */
 
+async function htmlAccesoDiplomaSexto(alumno) {
+    const curso = String(alumno?.curso || "").trim().toUpperCase();
+    // Reconoce cursos como 6A, 6B, 6TO o SEXTO.
+    if (!/^(?:6|SEXTO)/.test(curso)) return "";
+
+    const ci = String(alumno?.ci || "").trim();
+    const fechaOriginal = String(alumno?.fecha_nacimiento || "").trim();
+    const fechaPartes = fechaOriginal.slice(0, 10).split("-");
+    const fechaVisible = fechaPartes.length === 3
+        ? `${fechaPartes[2]}/${fechaPartes[1]}/${fechaPartes[0]}`
+        : fechaOriginal;
+
+    let rude = "No disponible";
+    if (ci) {
+        try {
+            const urlRude = `${SUPABASE_URL}/rest/v1/listageneral?` +
+                `ci=eq.${encodeURIComponent(ci)}&select=rude&limit=1`;
+            const respuestaRude = await fetch(urlRude, {
+                method: "GET",
+                headers: {
+                    "apikey": SUPABASE_KEY,
+                    "Authorization": `Bearer ${SUPABASE_KEY}`,
+                    "Accept": "application/json"
+                },
+                cache: "no-store"
+            });
+            if (respuestaRude.ok) {
+                const filas = await respuestaRude.json();
+                if (Array.isArray(filas) && filas.length) {
+                    rude = String(filas[0].rude ?? "").trim() || "No disponible";
+                }
+            }
+        } catch (error) {
+            console.warn("No se pudo consultar el RUDE en listageneral:", error);
+        }
+    }
+
+    return `
+        <div class="datos-diploma-sexto">
+            <div class="datos-diploma-titulo">🎓 Datos para el Diploma de Bachiller</div>
+            <div class="dato-diploma-fila">
+                <span><strong>Cédula de identidad:</strong> ${escapeHTML(ci || "No disponible")}</span>
+                <button type="button" class="copiar-dato-diploma" data-copiar="${escapeHTML(ci)}" aria-label="Copiar cédula de identidad" title="Copiar CI" onclick="copiarDatoDiploma(this)">📋</button>
+            </div>
+            <div class="dato-diploma-fila">
+                <span><strong>RUDE:</strong> ${escapeHTML(rude)}</span>
+                <button type="button" class="copiar-dato-diploma" data-copiar="${escapeHTML(rude === "No disponible" ? "" : rude)}" aria-label="Copiar RUDE" title="Copiar RUDE" onclick="copiarDatoDiploma(this)">📋</button>
+            </div>
+            <div class="dato-diploma-fila dato-diploma-fecha">
+                <span><strong>Fecha de nacimiento:</strong> ${escapeHTML(fechaVisible || "No disponible")}</span>
+            </div>
+            <a class="boton-diploma-minedu"
+               href="https://diplomas.portal.minedu.gob.bo/"
+               target="_blank"
+               rel="noopener noreferrer">
+                🎓 INGRESAR AL PORTAL DEL MINISTERIO
+            </a>
+        </div>`;
+}
+
+async function copiarDatoDiploma(boton) {
+    const dato = String(boton?.dataset?.copiar || "").trim();
+    if (!dato) {
+        alert("Este dato no está disponible para copiar.");
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(dato);
+        const textoAnterior = boton.textContent;
+        boton.textContent = "✓";
+        setTimeout(() => { boton.textContent = textoAnterior; }, 1300);
+    } catch (error) {
+        // Alternativa para navegadores que no permiten Clipboard API.
+        const campo = document.createElement("textarea");
+        campo.value = dato;
+        campo.style.position = "fixed";
+        campo.style.opacity = "0";
+        document.body.appendChild(campo);
+        campo.select();
+        const copiado = document.execCommand("copy");
+        campo.remove();
+        alert(copiado ? "Dato copiado." : "No se pudo copiar el dato.");
+    }
+}
+
 async function mostrarResultado(alumno) {
 
     const nota1 =
@@ -2134,6 +2337,7 @@ async function mostrarResultado(alumno) {
                 </div>
 
                 ${mensajeVacacionesPorNota(finalCierre)}
+                ${await htmlAccesoDiplomaSexto(alumno)}
             </div>`;
         return;
     }
@@ -2192,6 +2396,8 @@ async function mostrarResultado(alumno) {
                     </div>
 
                 </div>
+
+                ${await htmlAccesoDiplomaSexto(alumno)}
 
             </div>
 
@@ -2428,6 +2634,7 @@ async function mostrarResultado(alumno) {
 
             </div>
 
+            ${await htmlAccesoDiplomaSexto(alumno)}
 
         </div>
 
